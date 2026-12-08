@@ -156,9 +156,10 @@ struct LinkStroke: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.earPairUIVisible) private var uiVisible
 
     private var animates: Bool {
-        guard !reduceMotion else { return false }
+        guard !reduceMotion, uiVisible else { return false }
         switch style {
         case .connecting, .flowing: return true
         default: return false
@@ -166,7 +167,7 @@ struct LinkStroke: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animates)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !animates)) { timeline in
             Canvas { context, size in
                 draw(&context, size: size, time: timeline.date.timeIntervalSinceReferenceDate)
             }
@@ -200,14 +201,18 @@ struct LinkStroke: View {
             context.stroke(line, with: .color(.accentColor.opacity(reduceMotion ? base + (1 - base) * intensity : base)),
                            style: solid)
             guard !reduceMotion, intensity > 0.02 else { return }
-            var pulses = context
-            if colorScheme == .dark { pulses.addFilter(.shadow(color: .accentColor.opacity(0.7), radius: 3)) }
             let offset = CGFloat((time * metrics.pulseSpeed).truncatingRemainder(dividingBy: Double(metrics.pulseSpacing)))
             var x = start + offset
             while x + metrics.pulseLength < end {
                 let rect = CGRect(x: x, y: y - metrics.line / 2, width: metrics.pulseLength, height: metrics.line)
-                pulses.fill(Path(roundedRect: rect, cornerRadius: metrics.line / 2),
-                            with: .color(.accentColor.opacity(intensity)))
+                // 暗黑模式用轻量双层光晕替代 .addFilter(.shadow)，避免 macOS 27 逐帧触发 vImage CPU 卷积与离屏缓冲堆积
+                if colorScheme == .dark {
+                    let halo = rect.insetBy(dx: -1.5, dy: -1.5)
+                    context.fill(Path(roundedRect: halo, cornerRadius: halo.height / 2),
+                                 with: .color(.accentColor.opacity(intensity * 0.28)))
+                }
+                context.fill(Path(roundedRect: rect, cornerRadius: metrics.line / 2),
+                             with: .color(.accentColor.opacity(intensity)))
                 x += metrics.pulseSpacing
             }
         case .inactive, .broken:

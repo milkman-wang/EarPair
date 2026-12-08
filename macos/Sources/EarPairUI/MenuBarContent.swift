@@ -2,21 +2,55 @@ import AppKit
 import EarPairCore
 import SwiftUI
 
-/// 菜单栏弹出面板：路线（Windows → 耳机）、地址或错误、音量、静音、音量平衡和空间音频三个开关、打开窗口 / 退出。
-/// 样式参照系统的 Wi-Fi、蓝牙、声音菜单：平铺、分隔线分组、最下面是菜单项。
+/// 菜单栏弹出面板：收起后自动卸载内部视图树，彻底停掉隐藏状态下的 SwiftUI 布局与动画重绘。
 public struct MenuBarContent: View {
+    let controller: ReceiverController
+    @State private var isVisible = true
+
+    public init(controller: ReceiverController) {
+        self.controller = controller
+    }
+
+    public var body: some View {
+        Group {
+            if isVisible || !controller.isLiveMode {
+                MenuBarBody(controller: controller)
+                    .environment(\.earPairUIVisible, isVisible || !controller.isLiveMode)
+            } else {
+                Color.clear.frame(width: 300, height: 1)
+            }
+        }
+        .background {
+            if controller.isLiveMode {
+                WindowVisibilityProbe { visible in
+                    if isVisible != visible { isVisible = visible }
+                    controller.setPanelVisible(visible)
+                }
+                .frame(width: 0, height: 0)
+            }
+        }
+        .onDisappear {
+            if controller.isLiveMode {
+                isVisible = false
+                controller.setPanelVisible(false)
+            }
+        }
+    }
+}
+
+private struct MenuBarBody: View {
     @ObservedObject var controller: ReceiverController
     @ObservedObject var spatial: SpatialController
     @Environment(\.openWindow) private var openWindow
 
-    public init(controller: ReceiverController) {
+    init(controller: ReceiverController) {
         self.controller = controller
         spatial = controller.spatial
     }
 
     private var updates: UpdateController { controller.updates }
 
-    public var body: some View {
+    var body: some View {
         VStack(spacing: 0) {
             RouteView(nodes: [controller.senderNode, controller.outputNode], links: [controller.panelLink],
                       metrics: .panel)

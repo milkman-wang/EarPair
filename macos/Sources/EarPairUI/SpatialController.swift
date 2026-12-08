@@ -98,7 +98,6 @@ public final class SpatialController: ObservableObject {
     private var linkState = LinkState.waiting
     private var senderGoneSince: Double?
     private var outputDevice: OutputDevice?
-    private var ticks = 0
     private var terminationObserver: NSObjectProtocol?
     private var keepHeadUntil = -Double.infinity
     /// 校准中从什么时候起收不到头部数据
@@ -108,6 +107,12 @@ public final class SpatialController: ObservableObject {
     private var askingPermission = false
     /// 问过权限、系统说可以，但查不到状态（私有函数不在了）：照常截取，让系统自己处理
     private var permissionAssumed = false
+    /// 空间音频设置页当前是否可见（不可见且没在校准时不需要 10Hz 更新示意图和轮询）
+    private var paneVisible = false
+    private var lastRefreshAt = -Double.infinity
+    private var lastRecordAt = -Double.infinity
+    private var lastPermCheckAt = -Double.infinity
+    private var lastPersistAt = -Double.infinity
 
     /// 正常运行：读取存下来的设置和校准，开始跟踪
     init(output: AudioOutput) {
@@ -147,8 +152,10 @@ public final class SpatialController: ObservableObject {
         refresh()
         Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
                 guard let self else { return }
+                let delayMs = self.tickIntervalMs
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard !Task.isCancelled else { return }
                 self.tick()
             }
         }
@@ -264,24 +271,54 @@ public final class SpatialController: ObservableObject {
         }
     }
 
+    func setPaneVisible(_ visible: Bool) {
+        guard paneVisible != visible else { return }
+        paneVisible = visible
+        if visible {
+            let status = tracker.status()
+            live.update(macRelative: status.macRelative, senderRelative: status.senderRelative)
+        }
+    }
+
+    private var tickIntervalMs: Int {
+        if setup != nil || paneVisible { return 100 }
+        if enabled || recorder.isRecording { return 500 }
+        return 1000
+    }
+
     // MARK: - 定时
 
     private func tick() {
-        ticks += 1
-        let status = tracker.status()
-        live.update(macRelative: status.macRelative, senderRelative: status.senderRelative)
-        if setup != nil {
-            updateSetup(status)
-            checkSetupData()
+        let now = MonotonicClock.now()
+        let needsStatus = paneVisible || setup != nil || recorder.isRecording
+        if needsStatus {
+            let status = tracker.status()
+            if paneVisible || setup != nil {
+                live.update(macRelative: status.macRelative, senderRelative: status.senderRelative)
+            }
+            if setup != nil {
+                updateSetup(status)
+                checkSetupData()
+            }
+            if recorder.isRecording, now - lastRecordAt >= 1.0 {
+                lastRecordAt = now
+                recordState(status)
+            }
         }
-        if ticks % 5 == 0 { refresh() }
-        if ticks % 10 == 0 { recordState(status) }
+        if now - lastRefreshAt >= 0.5 {
+            lastRefreshAt = now
+            refresh()
+        }
         // 被拒绝时隔一会儿再查：用户可能去系统设置里打开了
-        if ticks % 50 == 0, macPermission == .denied {
+        if macPermission == .denied, now - lastPermCheckAt >= 5.0 {
+            lastPermCheckAt = now
             macPermission = SystemAudioPermission.status
             if macPermission != .denied { refresh() }
         }
-        if ticks % 600 == 0 { persist() }
+        if now - lastPersistAt >= 60.0 {
+            lastPersistAt = now
+            persist()
+        }
     }
 
     private func updateSetup(_ status: SpatialTracker.Status) {

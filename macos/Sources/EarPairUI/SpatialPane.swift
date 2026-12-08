@@ -110,6 +110,8 @@ struct SpatialPane: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { spatial.setPaneVisible(true) }
+        .onDisappear { spatial.setPaneVisible(false) }
         .animation(.smooth(duration: 0.3), value: spatial.mode)
         .animation(.smooth(duration: 0.3), value: spatial.setup)
     }

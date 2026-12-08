@@ -46,6 +46,7 @@ public struct MainWindow: View {
     /// 只往下传，自己不订阅：各页面自己订阅控制器，侧边栏和分栏不用跟着每次更新重算
     let controller: ReceiverController
     @State private var selection: MainSection?
+    @State private var isWindowVisible = true
 
     public init(controller: ReceiverController, initialSection: MainSection = .overview) {
         self.controller = controller
@@ -74,8 +75,18 @@ public struct MainWindow: View {
                 }
             }
             .navigationTitle(section.title)
-            .background { SidebarCollapseFix().frame(width: 0, height: 0) }
+            .background {
+                SidebarCollapseFix().frame(width: 0, height: 0)
+                if controller.isLiveMode {
+                    WindowVisibilityProbe { visible in
+                        if isWindowVisible != visible { isWindowVisible = visible }
+                        controller.setMainWindowVisible(visible)
+                    }
+                    .frame(width: 0, height: 0)
+                }
+            }
         }
+        .environment(\.earPairUIVisible, isWindowVisible || !controller.isLiveMode)
         // 菜单栏面板上点了还没设置过的空间音频：翻到这一页（窗口是因此才打开的，或者本来就开着）
         .onReceive(controller.spatial.$pageRequest) { _ in
             if controller.spatial.takePageRequest() { selection = .spatial }
@@ -84,6 +95,10 @@ public struct MainWindow: View {
         .frame(minWidth: 760, idealWidth: 900, maxWidth: 1120, minHeight: 520, idealHeight: 640)
         // 窗口打开时出现在 Dock 和 ⌘Tab 里，关掉后回到只在菜单栏
         .onAppear {
+            if controller.isLiveMode {
+                isWindowVisible = true
+                controller.setMainWindowVisible(true)
+            }
             if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
             // 从“应用程序”冷启动时系统不会把只在菜单栏的 App 带到前台（那时还没有窗口）。窗口出来后还不在前台的话：
             // 先把窗口放到最前面，别被别的窗口挡住（激活请求是异步的，也可能被拒），再请求激活
@@ -94,6 +109,10 @@ public struct MainWindow: View {
             }
         }
         .onDisappear {
+            if controller.isLiveMode {
+                isWindowVisible = false
+                controller.setMainWindowVisible(false)
+            }
             if NSApp.activationPolicy() != .accessory { NSApp.setActivationPolicy(.accessory) }
         }
     }

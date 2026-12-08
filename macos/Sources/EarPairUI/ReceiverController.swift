@@ -198,6 +198,12 @@ public final class ReceiverController: ObservableObject {
     private let core: ReceiverCore
     private let output: AudioOutput
     private let isLive: Bool
+    public var isLiveMode: Bool { isLive }
+    private var mainWindowVisible = false
+    private var panelVisible = false
+    private var anyUIVisible: Bool { mainWindowVisible || panelVisible }
+    private var lastHistoryAt = -Double.infinity
+    private var lastAddressRefreshAt = -Double.infinity
     private var receiver: UDPReceiver?
     private var bitrateWindowStart = MonotonicClock.now()
     private var bitrateWindowBytes = 0
@@ -319,6 +325,26 @@ public final class ReceiverController: ObservableObject {
         stats = fresh
     }
 
+    public func setMainWindowVisible(_ visible: Bool) {
+        guard isLive, mainWindowVisible != visible else { return }
+        mainWindowVisible = visible
+        if visible {
+            statsPublishedAt = -Double.infinity
+            tick()
+        } else if !history.isEmpty {
+            history.removeAll(keepingCapacity: false)
+        }
+    }
+
+    public func setPanelVisible(_ visible: Bool) {
+        guard isLive, panelVisible != visible else { return }
+        panelVisible = visible
+        if visible {
+            statsPublishedAt = -Double.infinity
+            tick()
+        }
+    }
+
     private func save(_ value: Any, _ key: String) {
         if isLive { UserDefaults.standard.set(value, forKey: key) }
     }
@@ -365,8 +391,11 @@ public final class ReceiverController: ObservableObject {
         updateResponderInfo()
         Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
                 guard let self else { return }
+                // 主窗口可见 100ms，仅菜单栏面板展开 250ms，全隐藏后台收音 400ms：减少 75% 主线程唤醒
+                let delayMs = self.mainWindowVisible ? 100 : (self.panelVisible ? 250 : 400)
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard !Task.isCancelled else { return }
                 self.tick()
             }
         }
@@ -394,17 +423,22 @@ public final class ReceiverController: ObservableObject {
         // “距上一个包多少秒”每次都不一样，界面又用不到：留着的话，连过一次之后统计每 0.1 秒都算“变了”，
         // 停了也一直通知，所有看着控制器的界面跟着重画。@Published 每次赋值都会通知，所以都先比较再赋值。
         current.secondsSinceLastPacket = nil
+        let stateChanged = Self.changesState(from: stats, to: current)
         if current != stats,
-           Self.changesState(from: stats, to: current) || now - statsPublishedAt >= Self.statsPublishInterval {
+           stateChanged || (anyUIVisible && now - statsPublishedAt >= Self.statsPublishInterval) {
             stats = current
             statsPublishedAt = now
         }
         updateLinkState(now: now, current: current)
 
-        if now - bitrateWindowStart >= 1 {
+        // 码率仅主窗口网络页显示；后台不触发 @Published
+        if mainWindowVisible, now - bitrateWindowStart >= 1 {
             let bitrate = Double(max(0, current.bytesReceived - bitrateWindowBytes)) * 8
                 / (now - bitrateWindowStart) / 1000
             if bitrate != bitrateKbps { bitrateKbps = bitrate }
+            bitrateWindowStart = now
+            bitrateWindowBytes = current.bytesReceived
+        } else if !mainWindowVisible, now - bitrateWindowStart >= 1 {
             bitrateWindowStart = now
             bitrateWindowBytes = current.bytesReceived
         }
@@ -420,26 +454,35 @@ public final class ReceiverController: ObservableObject {
             }
         }
 
-        ticks += 1
-        if current.isStreaming, let stream = current.streamID, stream != historyStream {
-            historyStream = stream
-            history.removeAll()
+        // 仅主窗口打开时维护 200 点曲线历史，后台彻底停掉避免无意义数组分配与 SwiftUI 重排
+        if mainWindowVisible {
+            if current.isStreaming, let stream = current.streamID, stream != historyStream {
+                historyStream = stream
+                history.removeAll()
+                lastHistoryLost = current.packetsLost
+                lastHistoryUnderruns = current.underruns
+            }
+            if current.isStreaming, now - lastHistoryAt >= Self.statsPublishInterval {
+                lastHistoryAt = now
+                ticks += Self.historyInterval
+                let lost = max(0, current.packetsLost - lastHistoryLost)
+                let underruns = max(0, current.underruns - lastHistoryUnderruns)
+                // 待机时缓冲是空的：曲线保持上一个值，不画成掉到 0
+                let bufferMs = current.state == .standby ? history.last?.bufferMs ?? current.targetMs : current.bufferedMs
+                history.append(HistoryPoint(id: ticks, bufferMs: bufferMs, jitterMs: current.jitterMs,
+                                            inputLevelDB: current.inputLevelDB,
+                                            outputLevelDB: muted ? -120 : current.outputLevelDB,
+                                            packetsLost: history.isEmpty ? 0 : lost,
+                                            underruns: history.isEmpty ? 0 : underruns, muted: muted))
+                lastHistoryLost = current.packetsLost
+                lastHistoryUnderruns = current.underruns
+                if history.count > Self.historyLength { history.removeFirst(history.count - Self.historyLength) }
+            }
         }
-        if ticks % Self.historyInterval == 0 && current.isStreaming {
-            let lost = max(0, current.packetsLost - lastHistoryLost)
-            let underruns = max(0, current.underruns - lastHistoryUnderruns)
-            // 待机时缓冲是空的：曲线保持上一个值，不画成掉到 0
-            let bufferMs = current.state == .standby ? history.last?.bufferMs ?? current.targetMs : current.bufferedMs
-            history.append(HistoryPoint(id: ticks, bufferMs: bufferMs, jitterMs: current.jitterMs,
-                                        inputLevelDB: current.inputLevelDB,
-                                        outputLevelDB: muted ? -120 : current.outputLevelDB,
-                                        packetsLost: history.isEmpty ? 0 : lost,
-                                        underruns: history.isEmpty ? 0 : underruns, muted: muted))
-            lastHistoryLost = current.packetsLost
-            lastHistoryUnderruns = current.underruns
-            if history.count > Self.historyLength { history.removeFirst(history.count - Self.historyLength) }
+        if anyUIVisible, now - lastAddressRefreshAt >= 5.0 {
+            lastAddressRefreshAt = now
+            refreshAddresses()
         }
-        if ticks % 50 == 0 { refreshAddresses() }
     }
 
     /// 这些变了要马上让界面知道；其余（电平、缓冲水位、计数）按 statsPublishInterval 合并

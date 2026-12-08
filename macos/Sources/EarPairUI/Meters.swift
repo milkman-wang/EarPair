@@ -11,16 +11,17 @@ struct LevelWaveform: View {
     var points: [HistoryPoint]
     var isLive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.earPairUIVisible) private var uiVisible
     private let bar: CGFloat = 2
     private let gap: CGFloat = 2
 
-    /// 最近一分钟都没有声音（比如 Windows 只在发静音保活）：柱子全是一样的小点，不用 30 fps 滚动
+    /// 最近一分钟都没有声音（比如 Windows 只在发静音保活）：柱子全是一样的小点，不用滚动
     private var isSilent: Bool {
         points.allSatisfy { Self.height($0.muted ? $0.inputLevelDB : $0.outputLevelDB) == 0 }
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isLive || reduceMotion || isSilent)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !isLive || reduceMotion || isSilent || !uiVisible)) { timeline in
             Canvas { context, size in
                 let step = bar + gap
                 let last = points.last?.time ?? timeline.date
