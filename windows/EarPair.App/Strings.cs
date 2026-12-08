@@ -28,6 +28,8 @@ public static class Strings
     public static string SendTo => Get(nameof(SendTo));
     public static string SoundSource => Get(nameof(SoundSource));
     public static string MuteWhileSending => Get(nameof(MuteWhileSending));
+    public static string UnmuteWhenMacMuted => Get(nameof(UnmuteWhenMacMuted));
+    public static string UnmuteWhenMacMutedDesc => Get(nameof(UnmuteWhenMacMutedDesc));
     public static string StartAtLogin => Get(nameof(StartAtLogin));
     public static string AutoCheckUpdates => Get(nameof(AutoCheckUpdates));
     public static string CannotMuteDevice => Get(nameof(CannotMuteDevice));
@@ -62,6 +64,7 @@ public static class Strings
     public static string StatusPlaying => Get(nameof(StatusPlaying));
     public static string StatusSending => Get(nameof(StatusSending));
     public static string PostMuteNotice => Get(nameof(PostMuteNotice));
+    public static string RemoteMutedLocalRestoredNotice => Get(nameof(RemoteMutedLocalRestoredNotice));
     public static string PathDescription(string status, string pc, string mac) => Format(nameof(PathDescription), status, pc, mac);
     public static string PathDescriptionWithOutput(string status, string pc, string mac, string output) =>
         Format(nameof(PathDescriptionWithOutput), status, pc, mac, output);

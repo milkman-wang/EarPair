@@ -12,6 +12,14 @@ public sealed class SettingsRow : ContentControl
     public static readonly DependencyProperty HeaderProperty =
         DependencyProperty.Register(nameof(Header), typeof(string), typeof(SettingsRow), new PropertyMetadata(null));
 
+    public static readonly DependencyProperty DescriptionProperty =
+        DependencyProperty.Register(nameof(Description), typeof(string), typeof(SettingsRow),
+            new PropertyMetadata(null, OnDescriptionChanged));
+
+    public static readonly DependencyProperty DescriptionVisibilityProperty =
+        DependencyProperty.Register(nameof(DescriptionVisibility), typeof(Visibility), typeof(SettingsRow),
+            new PropertyMetadata(Visibility.Collapsed));
+
     public SettingsRow() => DefaultStyleKey = typeof(SettingsRow);
 
     public string? Glyph
@@ -24,5 +32,27 @@ public sealed class SettingsRow : ContentControl
     {
         get => (string?)GetValue(HeaderProperty);
         set => SetValue(HeaderProperty, value);
+    }
+
+    public string? Description
+    {
+        get => (string?)GetValue(DescriptionProperty);
+        set => SetValue(DescriptionProperty, value);
+    }
+
+    public Visibility DescriptionVisibility
+    {
+        get => (Visibility)GetValue(DescriptionVisibilityProperty);
+        private set => SetValue(DescriptionVisibilityProperty, value);
+    }
+
+    private static void OnDescriptionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SettingsRow row)
+        {
+            row.DescriptionVisibility = string.IsNullOrEmpty(e.NewValue as string)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
     }
 }

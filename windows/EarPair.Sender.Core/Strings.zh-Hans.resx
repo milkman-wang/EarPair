@@ -97,6 +97,12 @@
   <data name="LogMuteRestored" xml:space="preserve">
     <value>已恢复本机声音：{0}</value>
   </data>
+  <data name="LogMutePausedRemoteMuted" xml:space="preserve">
+    <value>Mac 端已静音，已自动恢复本机声音：{0}</value>
+  </data>
+  <data name="LogMuteResumedRemoteUnmuted" xml:space="preserve">
+    <value>Mac 端已取消静音，重新静音本机：{0}</value>
+  </data>
   <data name="LogState" xml:space="preserve">
     <value>状态：{0}</value>
   </data>

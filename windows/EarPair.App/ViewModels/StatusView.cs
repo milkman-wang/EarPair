@@ -145,11 +145,15 @@ public static class StatusDescriber
                     // 电脑没有声音：只和 Mac 保持握手，不发音频（连线上没有光点）
                     title = Strings.StatusStandby;
                     path = new PathView(pc, LinkLook.Flowing, macNode, LinkLook.Flowing, Output(muted: remote?.Muted == true));
+                    if (s.MutePausedForRemote && remote?.Muted == true)
+                        notice = new NoticeView(Strings.RemoteMutedLocalRestoredNotice, NoticeKind.Informational);
                     glyph = TrayGlyph.On;
                     break;
                 case SenderState.Sending when remote is { IsPlaying: true, Muted: true }:
                     title = Strings.StatusMutedOnMac;
                     path = new PathView(pc, LinkLook.Flowing, macNode, LinkLook.Inactive, Output(muted: true));
+                    if (s.MutePausedForRemote)
+                        notice = new NoticeView(Strings.RemoteMutedLocalRestoredNotice, NoticeKind.Informational);
                     glyph = TrayGlyph.On;
                     break;
                 case SenderState.Sending when remote is { IsPlaying: true }:

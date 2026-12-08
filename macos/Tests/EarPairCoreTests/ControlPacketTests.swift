@@ -80,6 +80,25 @@ struct ControlPacketTests {
         #expect(outbox.statuses.count == 7)
     }
 
+    @Test("静音状态变化开启 pushImmediately 时立即向活跃发送端推送 STATUS")
+    func updateMutedPushesImmediately() {
+        let core = makeCore()
+        let outbox = Outbox()
+        let responder = makeResponder(core, outbox)
+        let pc = UDPEndpoint(address: "10.0.0.2", port: 51_234)
+        send(responder, .hello, HelloMessage(sender: "abc", name: "DESKTOP-7Q2", app: "0.2.4", stream: 0), from: pc, at: 1.0)
+        #expect(outbox.statuses.count == 1)
+        #expect(outbox.statuses.last?.message.muted == false)
+
+        let mutedInfo = ControlResponder.LocalInfo(
+            id: "5f0e3c2a9b7d4e1f8a6c2b9d0e1f3a4b", name: "测试 Mac", app: "0.2.4",
+            output: "AirPods Pro", transport: "bluetooth", muted: true)
+        responder.update(mutedInfo, pushImmediately: true, now: 1.1)
+        #expect(outbox.statuses.count == 2)
+        #expect(outbox.statuses.last?.to == pc)
+        #expect(outbox.statuses.last?.message.muted == true)
+    }
+
     @Test("对正在播的发送端回 buffering / playing；对另一台电脑回 busy 和正在播的那台的名字")
     func playingAndBusy() {
         let core = makeCore()

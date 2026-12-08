@@ -58,6 +58,12 @@
   <data name="MuteWhileSending" xml:space="preserve">
     <value>Mute this PC while sending</value>
   </data>
+  <data name="UnmuteWhenMacMuted" xml:space="preserve">
+    <value>Unmute this PC when muted on Mac</value>
+  </data>
+  <data name="UnmuteWhenMacMutedDesc" xml:space="preserve">
+    <value>Restore this PC's sound when muted on the Mac, and mute it again when unmuted</value>
+  </data>
   <data name="StartAtLogin" xml:space="preserve">
     <value>Start at login</value>
   </data>
@@ -155,6 +161,9 @@
   </data>
   <data name="PostMuteNotice" xml:space="preserve">
     <value>This device can't be captured while muted, so it was unmuted</value>
+  </data>
+  <data name="RemoteMutedLocalRestoredNotice" xml:space="preserve">
+    <value>This PC's sound was restored while muted on the Mac</value>
   </data>
   <data name="PathDescription" xml:space="preserve">
     <value>{0}: {1} to {2}</value>

@@ -52,6 +52,8 @@ public static class CoreStrings
     public static string LogPostMuteSilent(string device, int othersPercent) =>
         Format(nameof(LogPostMuteSilent), device, othersPercent);
     public static string LogMuteRestored(string device) => Format(nameof(LogMuteRestored), device);
+    public static string LogMutePausedRemoteMuted(string device) => Format(nameof(LogMutePausedRemoteMuted), device);
+    public static string LogMuteResumedRemoteUnmuted(string device) => Format(nameof(LogMuteResumedRemoteUnmuted), device);
     public static string LogMuteRestoreDeferred(string device) => Format(nameof(LogMuteRestoreDeferred), device);
     public static string LogMuteRestoredLater => Get(nameof(LogMuteRestoredLater));
 

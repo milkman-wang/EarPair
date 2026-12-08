@@ -189,6 +189,7 @@ public partial class App : Application
         Engine.Start(new SenderSettings(target.Host, target.Port, Settings.DeviceId)
         {
             MuteLocal = Settings.MuteLocal,
+            UnmuteWhenRemoteMuted = Settings.UnmuteWhenRemoteMuted,
             PostMuteDevices = Settings.PostMuteDevices.ToHashSet(),
             SenderId = Settings.SenderId,
             SenderName = HostIdentity.Name,
@@ -533,6 +534,11 @@ public partial class App : Application
                 Settings.MuteLocal = !Settings.MuteLocal;
                 ApplySettings();
             }, IsChecked: Settings.MuteLocal),
+            new TrayIcon.MenuItem(Strings.UnmuteWhenMacMuted, () =>
+            {
+                Settings.UnmuteWhenRemoteMuted = !Settings.UnmuteWhenRemoteMuted;
+                ApplySettings();
+            }, IsEnabled: Settings.MuteLocal, IsChecked: Settings.UnmuteWhenRemoteMuted),
             null,
         };
         // 有新版本：可以直接从通知区域更新

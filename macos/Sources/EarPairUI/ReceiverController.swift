@@ -138,7 +138,7 @@ public final class ReceiverController: ObservableObject {
         didSet {
             core.setMuted(muted)
             save(muted, Keys.muted)
-            updateResponderInfo()
+            updateResponderInfo(pushImmediately: true)
             menuBarIcon.update(menuBarSymbol)
         }
     }
@@ -573,9 +573,9 @@ public final class ReceiverController: ObservableObject {
                                    muted: muted, volume: volume)
     }
 
-    private func updateResponderInfo() {
+    private func updateResponderInfo(pushImmediately: Bool = false) {
         guard let responder else { return }
-        responder.update(responderInfo(id: Self.receiverID()))
+        responder.update(responderInfo(id: Self.receiverID()), pushImmediately: pushImmediately)
     }
 
     /// 反查发送端的主机名，每个 IP 只查一次（查不到也不再重复查），结果进缓存

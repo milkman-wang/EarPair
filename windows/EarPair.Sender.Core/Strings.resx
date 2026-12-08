@@ -116,6 +116,14 @@
     <value>Unmuted this PC again: {0}</value>
     <comment>{0}：设备名</comment>
   </data>
+  <data name="LogMutePausedRemoteMuted" xml:space="preserve">
+    <value>Muted on the Mac; restored this PC's sound: {0}</value>
+    <comment>{0}：设备名</comment>
+  </data>
+  <data name="LogMuteResumedRemoteUnmuted" xml:space="preserve">
+    <value>Unmuted on the Mac; muting this PC again: {0}</value>
+    <comment>{0}：设备名</comment>
+  </data>
   <data name="LogState" xml:space="preserve">
     <value>State: {0}</value>
     <comment>{0}：状态名（英文标识，不翻译）</comment>

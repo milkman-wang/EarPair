@@ -152,6 +152,14 @@
                         Toggled="OnMuteToggled" />
         </controls:SettingsRow>
 
+        <controls:SettingsRow x:Name="RemoteMuteRow" Glyph="&#xE767;"
+                              Header="{x:Bind local:Strings.UnmuteWhenMacMuted}"
+                              Description="{x:Bind local:Strings.UnmuteWhenMacMutedDesc}">
+          <ToggleSwitch x:Name="RemoteMuteSwitch"
+                        AutomationProperties.Name="{x:Bind local:Strings.UnmuteWhenMacMuted}"
+                        Toggled="OnRemoteMuteToggled" />
+        </controls:SettingsRow>
+
         <controls:SettingsRow Glyph="&#xE7E8;" Header="{x:Bind local:Strings.StartAtLogin}">
           <ToggleSwitch x:Name="StartupSwitch" AutomationProperties.Name="{x:Bind local:Strings.StartAtLogin}"
                         Toggled="OnStartupToggled" />

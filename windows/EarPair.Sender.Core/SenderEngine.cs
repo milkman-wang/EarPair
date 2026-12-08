@@ -32,6 +32,8 @@ public sealed record SenderSettings(string Host, int Port = SenderEngine.Default
 {
     /// <summary>发送时把本机输出设备静音</summary>
     public bool MuteLocal { get; init; }
+    /// <summary>Mac 端静音 EarPair 时自动恢复本机声音，Mac 取消静音后重新静音</summary>
+    public bool UnmuteWhenRemoteMuted { get; init; }
     /// <summary>这些设备静音后 loopback 也没声音，不静音它们</summary>
     public IReadOnlySet<string> PostMuteDevices { get; init; } = new HashSet<string>();
     /// <summary>发送端 id、名字和类型（控制包 HELLO 里用）</summary>
@@ -79,6 +81,8 @@ public sealed record SenderSnapshot(
     public bool PortUnreachable { get; init; }
     /// <summary>本机输出设备现在是被我们静音的</summary>
     public bool LocalMuted { get; init; }
+    /// <summary>本机静音当前因 Mac 端静音而暂停（已自动恢复本机声音）</summary>
+    public bool MutePausedForRemote { get; init; }
     /// <summary>这个设备静音后采集不到声音，已经恢复本机声音</summary>
     public bool PostMuteFallback { get; init; }
     /// <summary>刚开始或刚恢复（3 秒内）：界面显示“正在连接”，不急着下结论</summary>
@@ -165,6 +169,8 @@ public sealed class SenderEngine : IDisposable
     private double _othersCheckedAt = double.NegativeInfinity;
     /// <summary>静音之后还采到过声音：这台设备静音不影响采集，不用再查</summary>
     private bool _muteVerified;
+    /// <summary>本机静音当前因为 Mac 端静音而暂停（Mac 取消静音后自动重新静音）</summary>
+    private bool _mutePausedForRemote;
     /// <summary>进入待机时下一个包的序号（HELLO 里告诉 Mac）</summary>
     private uint _standbySeq;
     /// <summary>这个时间之前不待机：Mac 丢了这一路流，先照常发一会儿让它接上</summary>
@@ -271,6 +277,18 @@ public sealed class SenderEngine : IDisposable
         bool targetChanged = _settings is null || _settings.Host != settings.Host || _settings.Port != settings.Port;
         // 用户刚把“发送时本机静音”打开：以前的“手动取消过静音”不再算
         if (settings.MuteLocal && _settings is { MuteLocal: false }) _userUnmutedDevice = null;
+
+        // 只改了静音策略（目标、采集设备和发送参数不变）且正在发送：原地切换静音，不打断音频流
+        if (!targetChanged && _state == SenderState.Sending && _settings is { } prev &&
+            prev.DeviceId == settings.DeviceId && prev.KeepAlive == settings.KeepAlive &&
+            prev.FramesPerPacket == settings.FramesPerPacket && prev.IgnoreSilence == settings.IgnoreSilence)
+        {
+            _settings = settings;
+            SyncLocalMuteWithRemote();
+            Publish();
+            return;
+        }
+
         if (targetChanged)
         {
             // 先停采集，再跟旧的 Mac 告别
@@ -629,6 +647,10 @@ public sealed class SenderEngine : IDisposable
             Restart(); // Mac 回来了，或者不忙了
             return;
         }
+        else if (_state == SenderState.Sending)
+        {
+            SyncLocalMuteWithRemote();
+        }
         Publish();
     }
 
@@ -782,11 +804,14 @@ public sealed class SenderEngine : IDisposable
 
     // MARK: - 本机静音
 
+    private bool IsRemoteMuted => _remote?.Muted == true && Now - _remoteAt < 6;
+
     private void ApplyLocalMute(MMDevice device, SenderSettings settings)
     {
         _postMuteFallback = false;
         _silentSince = double.NaN;
         _muteVerified = false;
+        _mutePausedForRemote = false;
         string name = device.FriendlyName;
         if (!settings.MuteLocal)
         {
@@ -808,6 +833,14 @@ public sealed class SenderEngine : IDisposable
             Log?.Invoke(CoreStrings.LogMuteSkippedUserUnmuted(name));
             return;
         }
+        if (settings.UnmuteWhenRemoteMuted && IsRemoteMuted)
+        {
+            // 连接时 Mac 已经静音：先不静音本机，等 Mac 取消静音时再补静音，避免闪烁
+            _mutePausedForRemote = true;
+            Log?.Invoke(CoreStrings.LogMutePausedRemoteMuted(name));
+            return;
+        }
+        ReleaseLocalMute(logRestore: false);
         _mute = new LocalMute(device);
         string id = device.ID;
         _mute.UserUnmuted += () => Post(() =>
@@ -829,6 +862,75 @@ public sealed class SenderEngine : IDisposable
             case MuteResult.Failed:
                 Log?.Invoke(CoreStrings.LogMuteFailed(name));
                 break;
+        }
+    }
+
+    /// <summary>根据最新设置和 Mac 端静音状态同步本机静音（不打断音频采集）。</summary>
+    private void SyncLocalMuteWithRemote()
+    {
+        if (_state != SenderState.Sending || _settings is not { } settings) return;
+
+        if (!settings.MuteLocal)
+        {
+            _mutePausedForRemote = false;
+            ReleaseLocalMute(logRestore: true);
+            return;
+        }
+
+        bool remoteMuted = settings.UnmuteWhenRemoteMuted && IsRemoteMuted;
+        if (remoteMuted)
+        {
+            if (_mute is { MutedByUs: true })
+            {
+                string name = _mute.DeviceName;
+                ReleaseLocalMute(logRestore: false);
+                _mutePausedForRemote = true;
+                Log?.Invoke(CoreStrings.LogMutePausedRemoteMuted(name));
+            }
+            else if (_mute is null && _deviceId is not null && _userUnmutedDevice != _deviceId && !_mutePausedForRemote)
+            {
+                _mutePausedForRemote = true;
+            }
+            return;
+        }
+
+        // Mac 未静音（或已关掉联动开关）：恢复应有的本机静音
+        if ((_mutePausedForRemote || _mute is null) && _deviceId is not null && _userUnmutedDevice != _deviceId)
+        {
+            if (!_usingProcessLoopback && settings.PostMuteDevices.Contains(_deviceId))
+            {
+                _mutePausedForRemote = false;
+                return;
+            }
+            bool wasPaused = _mutePausedForRemote;
+            _mutePausedForRemote = false;
+            if (FindDevice(_deviceId) is { } device)
+            {
+                if (wasPaused) Log?.Invoke(CoreStrings.LogMuteResumedRemoteUnmuted(device.FriendlyName));
+                ApplyLocalMute(device, settings);
+            }
+        }
+    }
+
+    private void ReleaseLocalMute(bool logRestore)
+    {
+        if (_mute is null) return;
+        bool wasMuted = _mute.MutedByUs;
+        string name = _mute.DeviceName;
+        string id = _mute.DeviceId;
+        bool restored = _mute.Restore();
+        _mute.Dispose();
+        _mute = null;
+        if (wasMuted && restored)
+        {
+            if (logRestore) Log?.Invoke(CoreStrings.LogMuteRestored(name));
+            MutedDeviceChanged?.Invoke(null);
+        }
+        else if (wasMuted)
+        {
+            // 设备已经被拔掉了：系统会记着它静音，插回来时再恢复（App 那边的记录也留着，下次启动时恢复）
+            _unrestoredMuteDevice = id;
+            Log?.Invoke(CoreStrings.LogMuteRestoreDeferred(name));
         }
     }
 
@@ -891,26 +993,8 @@ public sealed class SenderEngine : IDisposable
             }
             capture.Dispose();
         }
-        if (_mute is not null)
-        {
-            bool wasMuted = _mute.MutedByUs;
-            string name = _mute.DeviceName;
-            string id = _mute.DeviceId;
-            bool restored = _mute.Restore();
-            _mute.Dispose();
-            _mute = null;
-            if (wasMuted && restored)
-            {
-                Log?.Invoke(CoreStrings.LogMuteRestored(name));
-                MutedDeviceChanged?.Invoke(null);
-            }
-            else if (wasMuted)
-            {
-                // 设备已经被拔掉了：系统会记着它静音，插回来时再恢复（App 那边的记录也留着，下次启动时恢复）
-                _unrestoredMuteDevice = id;
-                Log?.Invoke(CoreStrings.LogMuteRestoreDeferred(name));
-            }
-        }
+        _mutePausedForRemote = false;
+        ReleaseLocalMute(logRestore: true);
         _encoder = null;
         _deviceId = null;
         _deviceName = null;
@@ -968,6 +1052,7 @@ public sealed class SenderEngine : IDisposable
             Remote = remote,
             PortUnreachable = now - _unreachableAt < 5,
             LocalMuted = _mute?.MutedByUs == true,
+            MutePausedForRemote = _mutePausedForRemote,
             PostMuteFallback = _postMuteFallback,
             Fresh = now < _freshUntil,
             Standby = _standby && _state == SenderState.Sending,
@@ -982,6 +1067,7 @@ public sealed class SenderEngine : IDisposable
     private static bool SameView(SenderSnapshot a, SenderSnapshot b) =>
         a.State == b.State && a.Error == b.Error && a.DeviceName == b.DeviceName && a.Health == b.Health &&
         a.PortUnreachable == b.PortUnreachable && a.LocalMuted == b.LocalMuted &&
+        a.MutePausedForRemote == b.MutePausedForRemote &&
         a.PostMuteFallback == b.PostMuteFallback && a.Fresh == b.Fresh && a.Standby == b.Standby &&
         a.ProcessLoopback == b.ProcessLoopback && a.Settings == b.Settings &&
         SameRemote(a.Remote, b.Remote);

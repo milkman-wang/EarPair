@@ -54,6 +54,12 @@
   <data name="MuteWhileSending" xml:space="preserve">
     <value>发送时本机静音</value>
   </data>
+  <data name="UnmuteWhenMacMuted" xml:space="preserve">
+    <value>Mac 静音时恢复本机声音</value>
+  </data>
+  <data name="UnmuteWhenMacMutedDesc" xml:space="preserve">
+    <value>在 Mac 上静音 EarPair 时自动恢复本机发声，取消静音后重新静音</value>
+  </data>
   <data name="StartAtLogin" xml:space="preserve">
     <value>开机时启动</value>
   </data>
@@ -145,6 +151,9 @@
   </data>
   <data name="PostMuteNotice" xml:space="preserve">
     <value>这个设备静音后采集不到声音，已恢复本机声音</value>
+  </data>
+  <data name="RemoteMutedLocalRestoredNotice" xml:space="preserve">
+    <value>Mac 端已静音，已自动恢复本机声音</value>
   </data>
   <data name="PathDescription" xml:space="preserve">
     <value>{0}：{1} 到 {2}</value>

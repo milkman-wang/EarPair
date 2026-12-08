@@ -19,8 +19,15 @@
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <FontIcon Glyph="{TemplateBinding Glyph}" FontSize="20" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{TemplateBinding Header}" VerticalAlignment="Center"
-                       Style="{ThemeResource BodyTextBlockStyle}" TextWrapping="WrapWholeWords" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{TemplateBinding Header}"
+                         Style="{ThemeResource BodyTextBlockStyle}" TextWrapping="WrapWholeWords" />
+              <TextBlock Text="{TemplateBinding Description}"
+                         Visibility="{TemplateBinding DescriptionVisibility}"
+                         Style="{ThemeResource CaptionTextBlockStyle}"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                         TextWrapping="WrapWholeWords" />
+            </StackPanel>
             <ContentPresenter Grid.Column="2" VerticalAlignment="Center" />
           </Grid>
         </ControlTemplate>

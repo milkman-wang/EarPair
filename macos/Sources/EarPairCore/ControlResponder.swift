@@ -65,8 +65,14 @@ public final class ControlResponder: @unchecked Sendable {
         self.send = send
     }
 
-    public func update(_ newInfo: LocalInfo) {
-        lock.withLock { info = newInfo }
+    public func update(_ newInfo: LocalInfo, pushImmediately: Bool = false, now: Double = MonotonicClock.now()) {
+        let targets: [UDPEndpoint] = lock.withLock {
+            let changed = info != newInfo
+            info = newInfo
+            guard pushImmediately && changed else { return [] }
+            return peers.filter { now - $0.value.lastSeen < Self.peerTimeout }.map(\.key)
+        }
+        for peer in targets { reply(to: peer, now: now) }
     }
 
     /// 发送端在 HELLO 里报的名字（比如 DESKTOP-7Q2）；没收到过就是 nil

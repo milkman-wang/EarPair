@@ -32,6 +32,8 @@ public sealed class AppSettings
     public string? DeviceId { get; set; }
     /// <summary>发送时把本机输出设备静音</summary>
     public bool MuteLocal { get; set; } = true;
+    /// <summary>Mac 端静音 EarPair 时自动恢复本机声音，Mac 取消静音后重新静音</summary>
+    public bool UnmuteWhenRemoteMuted { get; set; } = false;
     /// <summary>上次退出时开关是开着的：下次启动自动继续</summary>
     public bool Sending { get; set; }
     /// <summary>静音后 loopback 也没声音的设备：不再静音它们</summary>

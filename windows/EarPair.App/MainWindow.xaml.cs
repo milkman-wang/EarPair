@@ -148,6 +148,9 @@ public sealed partial class MainWindow : Window
             bool cannotMute = device is not null && !snapshot.ProcessLoopback && _app.Settings.PostMuteDevices.Contains(device);
             MuteSwitch.IsEnabled = !cannotMute;
             ToolTipService.SetToolTip(MuteSwitch, cannotMute ? Strings.CannotMuteDevice : null);
+            RemoteMuteSwitch.IsOn = _app.Settings.UnmuteWhenRemoteMuted;
+            RemoteMuteSwitch.IsEnabled = _app.Settings.MuteLocal && !cannotMute;
+            ToolTipService.SetToolTip(RemoteMuteSwitch, cannotMute ? Strings.CannotMuteDevice : null);
             StartupSwitch.IsOn = Autostart.IsEnabled;
             AutoUpdateSwitch.IsOn = UpdatePreference.AutoCheck;
             UpdateMeterTimer();
@@ -436,6 +439,13 @@ public sealed partial class MainWindow : Window
     {
         if (_updating) return;
         _app.Settings.MuteLocal = MuteSwitch.IsOn;
+        _app.ApplySettings();
+    }
+
+    private void OnRemoteMuteToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        _app.Settings.UnmuteWhenRemoteMuted = RemoteMuteSwitch.IsOn;
         _app.ApplySettings();
     }
 
